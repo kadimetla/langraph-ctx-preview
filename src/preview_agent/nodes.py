@@ -16,8 +16,8 @@ from .tools import TOOLS
 #   Groq:      "groq/llama-3.3-70b-versatile"
 #   Ollama:    "ollama/llama3"
 
-_SYSTEM1_MODEL = os.getenv("SYSTEM1_MODEL", "gpt-4o-mini")
-_SYSTEM2_MODEL = os.getenv("SYSTEM2_MODEL", "gpt-4o")
+_SYSTEM1_MODEL = os.environ["SYSTEM1_MODEL"]
+_SYSTEM2_MODEL = os.environ["SYSTEM2_MODEL"]
 
 # System 1 — fast, cheap: routing/classification only
 _context_selector = ChatLiteLLM(
