@@ -1,25 +1,18 @@
 import os
 
-from langchain_community.chat_models import ChatLiteLLM
 from langchain_core.messages import SystemMessage
 from langgraph.prebuilt import ToolNode
 
-from .context_strategies import get_strategy
+from .context_strategies import _make_llm, get_strategy
 from .registry import registry
 from .state import AgentState
 from .tools import TOOLS
 
 # ── System 2 model ────────────────────────────────────────────────────────────
-# LiteLLM model string — examples:
-#   OpenAI:    "gpt-4o" / "o3-mini" / "o1"
-#   Anthropic: "claude-opus-4-8"
-#   Google:    "gemini/gemini-2.5-pro"
+# Format: "provider:model"  e.g. openai:gpt-4o / anthropic:claude-opus-4-8
+# Provider package must be installed: uv pip install langchain-openai  (or -anthropic, -google-genai)
 
-_reasoner = ChatLiteLLM(
-    model=os.environ["SYSTEM2_MODEL"],
-    temperature=0,
-    max_tokens=8000,
-).bind_tools(TOOLS)
+_reasoner = _make_llm(os.environ["SYSTEM2_MODEL"], temperature=0, max_tokens=8000).bind_tools(TOOLS)
 
 # ── Context selection strategy ────────────────────────────────────────────────
 # Chosen via CONTEXT_STRATEGY env var:

@@ -13,8 +13,24 @@ import os
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from langchain_community.chat_models import ChatLiteLLM
+from langchain.chat_models import init_chat_model
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
+
+
+def _make_llm(model_string: str, **kwargs) -> BaseChatModel:
+    """
+    Provider-agnostic factory. Accepts 'provider:model' or bare 'model'.
+    Examples:
+      openai:gpt-4o-mini
+      anthropic:claude-haiku-4-5-20251001
+      google_genai:gemini-2.0-flash
+      groq:llama-3.3-70b-versatile
+    """
+    if ":" in model_string:
+        provider, model = model_string.split(":", 1)
+        return init_chat_model(model, model_provider=provider, **kwargs)
+    return init_chat_model(model_string, **kwargs)
 
 from .registry import registry
 from .state import AgentState
@@ -50,11 +66,7 @@ class LLMStrategy(ContextStrategy):
     """
 
     def __init__(self) -> None:
-        self._llm = ChatLiteLLM(
-            model=os.environ["SYSTEM1_MODEL"],
-            temperature=0,
-            max_tokens=256,
-        )
+        self._llm = _make_llm(os.environ["SYSTEM1_MODEL"], temperature=0, max_tokens=256)
 
     def select_keys(self, state: AgentState) -> list[str]:
         available = registry.available_keys()
@@ -105,11 +117,7 @@ class JevTypeStrategy(ContextStrategy):
 
     def __init__(self, threshold: float = 0.5) -> None:
         self.threshold = threshold
-        self._llm = ChatLiteLLM(
-            model=os.environ["SYSTEM1_MODEL"],
-            temperature=0,
-            max_tokens=128,
-        )
+        self._llm = _make_llm(os.environ["SYSTEM1_MODEL"], temperature=0, max_tokens=128)
 
     def _noul(self, key: str, context: str) -> tuple[str, float]:
         """
@@ -199,11 +207,7 @@ class PhaseLLMStrategy(ContextStrategy):
     }
 
     def __init__(self) -> None:
-        self._llm = ChatLiteLLM(
-            model=os.environ["SYSTEM1_MODEL"],
-            temperature=0,
-            max_tokens=128,
-        )
+        self._llm = _make_llm(os.environ["SYSTEM1_MODEL"], temperature=0, max_tokens=128)
 
     def _detect_phase(self, state: AgentState) -> str:
         """Infer phase from tool call history — no LLM call, no tokens."""
