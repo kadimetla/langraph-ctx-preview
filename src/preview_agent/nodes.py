@@ -1,68 +1,43 @@
 import os
 
 from langchain_community.chat_models import ChatLiteLLM
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import SystemMessage
 from langgraph.prebuilt import ToolNode
 
+from .context_strategies import get_strategy
 from .registry import registry
 from .state import AgentState
 from .tools import TOOLS
 
-# ── Models (configured via env vars) ──────────────────────────────────────────
+# ── System 2 model ────────────────────────────────────────────────────────────
 # LiteLLM model string — examples:
-#   OpenAI:    "gpt-4o-mini" / "gpt-4o" / "o3-mini"
-#   Anthropic: "claude-haiku-4-5-20251001" / "claude-opus-4-8"
-#   Google:    "gemini/gemini-2.0-flash" / "gemini/gemini-2.5-pro"
-#   Groq:      "groq/llama-3.3-70b-versatile"
-#   Ollama:    "ollama/llama3"
+#   OpenAI:    "gpt-4o" / "o3-mini" / "o1"
+#   Anthropic: "claude-opus-4-8"
+#   Google:    "gemini/gemini-2.5-pro"
 
-_SYSTEM1_MODEL = os.environ["SYSTEM1_MODEL"]
-_SYSTEM2_MODEL = os.environ["SYSTEM2_MODEL"]
-
-# System 1 — fast, cheap: routing/classification only
-_context_selector = ChatLiteLLM(
-    model=_SYSTEM1_MODEL,
-    temperature=0,
-    max_tokens=256,
-)
-
-# System 2 — deliberate reasoning on targeted context
 _reasoner = ChatLiteLLM(
-    model=_SYSTEM2_MODEL,
+    model=os.environ["SYSTEM2_MODEL"],
     temperature=0,
     max_tokens=8000,
 ).bind_tools(TOOLS)
+
+# ── Context selection strategy ────────────────────────────────────────────────
+# Chosen via CONTEXT_STRATEGY env var:
+#   "llm"       — single LLM call (default)
+#   "jev_type"  — parallel Noul calls per key, calibrated probability
+#   "phase_llm" — deterministic phase pre-filter, then LLM on small set
+
+_strategy = get_strategy()
 
 
 # ── Nodes ─────────────────────────────────────────────────────────────────────
 
 def request_context_node(state: AgentState) -> dict:
     """
-    System 1: classify which registry objects are relevant for the next step.
-    Fast and cheap — routing decision, not a reasoning task.
+    Delegates to the configured ContextStrategy to select which registry
+    objects are relevant for the next reasoning step.
     """
-    available = registry.available_keys()
-    recent = [str(m.content)[:200] for m in state["messages"][-4:]]
-
-    response = _context_selector.invoke([
-        SystemMessage(
-            f"Available objects: {available}\n"
-            "Reply with ONLY a comma-separated list of object names needed "
-            "for the next analysis step. No explanations."
-        ),
-        HumanMessage(
-            f"Goal: {state['goal']}\n"
-            f"Iteration: {state['iterations']}\n"
-            f"Recent history: {recent}"
-        ),
-    ])
-
-    raw = str(response.content)
-    requested = [k.strip() for k in raw.split(",") if k.strip() in available]
-
-    if not requested:
-        requested = available  # fallback: show everything
-
+    requested = _strategy.select_keys(state)
     return {"requested_keys": requested}
 
 
